@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { PortableTextComponents } from "@portabletext/react";
 
 /**
@@ -9,8 +10,9 @@ export const portableTextComponents: PortableTextComponents = {
     normal: ({ children }) => (
       <p className="leading-8 text-foreground/90">{children}</p>
     ),
+    // The page template owns the single <h1>; body h1 blocks render as h2.
     h1: ({ children }) => (
-      <h1 className="mt-12 mb-4 text-3xl font-bold tracking-tight text-foreground">{children}</h1>
+      <h2 className="mt-12 mb-4 text-3xl font-bold tracking-tight text-foreground">{children}</h2>
     ),
     h2: ({ children }) => (
       <h2 className="mt-10 mb-3 text-2xl font-semibold tracking-tight text-foreground">{children}</h2>
@@ -50,6 +52,16 @@ export const portableTextComponents: PortableTextComponents = {
     link: ({ value, children }) => {
       const href = value?.href ?? "#";
       const isExternal = href.startsWith("http");
+      if (href.startsWith("/")) {
+        return (
+          <Link
+            href={href}
+            className="text-primary underline underline-offset-4 hover:text-primary/80 transition-colors"
+          >
+            {children}
+          </Link>
+        );
+      }
       return (
         <a
           href={href}

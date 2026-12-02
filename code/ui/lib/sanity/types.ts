@@ -116,6 +116,10 @@ export type LandingPage = {
 };
 
 export type BlogPost = BlogPostPreview & {
+  updatedAt?: string;
+  relatedTickers?: string[];
+  prev?: { title: string; slug: string } | null;
+  next?: { title: string; slug: string } | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   body: any[];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

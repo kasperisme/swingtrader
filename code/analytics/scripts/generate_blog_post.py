@@ -274,9 +274,58 @@ def _top_tickers(
     ]
 
 
+_PLAIN_DIMS = {
+    "interest_rate_sensitivity_duration": "sensitivity to higher interest rates",
+    "pricing_power_structural": "ability to raise prices",
+    "price_momentum": "recent price momentum",
+    "forward_growth_expectations": "expected future growth",
+    "revenue_cyclicality": "swings with the economic cycle",
+    "upstream_concentration": "dependence on a few suppliers",
+    "valuation_multiple": "valuation level",
+    "factor_value": "cheap-valuation (value) appeal",
+    "sector_energy": "the energy sector",
+    "sector_technology": "the technology sector",
+    "consumer_sector": "consumer demand",
+    "eps_growth_rate": "earnings growth",
+}
+
+
 def _fmt_dim(dim: str) -> str:
-    """Convert snake_case dimension to Title Case display label."""
-    return dim.replace("_", " ").title()
+    """Plain-English label for a scorer dimension (falls back to Title Case)."""
+    return _PLAIN_DIMS.get(dim, dim.replace("_", " ").lower())
+
+
+def _valid_symbols(candidates: list[str]) -> set[str]:
+    """Subset of candidates that exist in the tickers universe (safe to link to /quote)."""
+    if not candidates:
+        return set()
+    try:
+        res = (
+            get_supabase_client().schema("swingtrader").table("tickers")
+            .select("symbol").in_("symbol", list(set(candidates))).execute()
+        )
+        return {r["symbol"] for r in res.data or []}
+    except Exception as exc:
+        log.warning("Ticker validation failed, no links: %s", exc)
+        return set()
+
+
+def _excerpt_from(md: str, limit: int = 158) -> str:
+    """First sentence(s) of the opening paragraph, plain text, <= limit chars."""
+    for para in re.split(r"\n{2,}", md.strip()):
+        t = para.strip()
+        if not t or t.startswith("#") or t[0] in "*-•":
+            continue
+        t = re.sub(r"\*\*|\[([^\]]+)\]\([^)]*\)", r"\1", t).replace("\n", " ")
+        if len(t) <= limit:
+            return t
+        cut = t[:limit].rsplit(" ", 1)[0].rstrip(",;:")
+        return cut + "…"
+    return ""
+
+
+DISCLAIMER = "Research and commentary, not investment advice. Scores come from our automated news-impact model and can be wrong."
+CTA = "Screen these names yourself with the free [market screener](/marketscreenings), or browse [our research](/research)."
 
 
 def _score_tier(score: float) -> str:
@@ -398,17 +447,17 @@ Tone: direct, analytical, no fluff. Think Bloomberg Brief meets quantitative hed
 
 Write the blog post body. Structure it as:
 
-1. A 2-3 sentence opening that sets the tone for what moved and why it matters for {period_label.lower()} positioning.
+1. One opening paragraph (2 sentences) that states what changed and the net lean for {period_label.lower()} positioning. It must be specific (name the sector or driver), never generic.
 
-2. **Top Stories** — a brief breakdown of the 3-5 most impactful articles, explaining *why* each matters from a factor exposure angle (not just what happened).
+2. A single line starting with **Takeaway:** that says who the news favours, who it hurts, and what to watch {"at the open" if mode == "pre-market" else "into the close"}.
 
-3. **Key Factor Moves** — which dimensions are getting hit today and in which direction (bullish/bearish). Keep it to the top 4-5 with one sentence each.
+3. ## Top Stories — 3 stories, each as a bullet: bold headline, then two sentences. Sentence one is the fact (include any figure that appears in the article data). Sentence two is the so-what in plain English for a trader. Mention tickers as bold symbols like **NVDA**.
 
-4. **Company Exposure Spotlight** — call out the most-mentioned companies and briefly note their relevant exposures.
+4. ## What the Model Sees — 3 bullets on the strongest factor moves, in plain English (e.g. "sensitivity to higher interest rates"), direction and one reason each. Do not repeat the stories.
 
-5. A 1-sentence closing that frames the setup going into {"the open" if mode == "pre-market" else "the close"}.
+5. ## What to Watch — 2 bullets on the next catalysts or levels, only if supported by the data above; otherwise say which of today's themes could reverse.
 
-Use markdown headers (##). Be specific with dimension names. Describe factor strength in natural language — e.g. "strong bullish tailwind", "moderate bearish headwind", "mild positive lean". Never cite raw numerical scores. Keep total length under 500 words.
+Rules: plain English only, no jargon labels or title-cased factor names; never cite raw numerical scores; every claim must come from the data above (do not invent prices, dates or numbers); no buy/sell/short instructions; do not call a partnership or deal bearish or bullish unless the data says so. Use markdown headers (##). Under 380 words.
 """
     return prompt
 
@@ -559,7 +608,7 @@ def _block(
     return block
 
 
-def _markdown_to_portable_text(md: str) -> list[dict]:
+def _markdown_to_portable_text(md: str, link_symbols: Optional[set] = None) -> list[dict]:
     """
     Convert simple markdown (##, **, plain paragraphs) to Sanity Portable Text blocks.
     Handles: ## headings, **bold** inline, blank-line-separated paragraphs.
@@ -579,7 +628,7 @@ def _markdown_to_portable_text(md: str) -> list[dict]:
             blocks.append(_block([_span(heading_text)], style="h2"))
             rest = "\n".join(lines[1:]).strip()
             if rest:
-                blocks.extend(_markdown_to_portable_text(rest))
+                blocks.extend(_markdown_to_portable_text(rest, link_symbols))
             continue
 
         if first.startswith("# "):
@@ -587,7 +636,7 @@ def _markdown_to_portable_text(md: str) -> list[dict]:
             blocks.append(_block([_span(heading_text)], style="h1"))
             rest = "\n".join(lines[1:]).strip()
             if rest:
-                blocks.extend(_markdown_to_portable_text(rest))
+                blocks.extend(_markdown_to_portable_text(rest, link_symbols))
             continue
 
         # Normal paragraph — each line becomes its own block so sections
@@ -599,23 +648,50 @@ def _markdown_to_portable_text(md: str) -> list[dict]:
             bullet = bool(re.match(r"^[*\-•]\s+", line))
             if bullet:
                 line = re.sub(r"^[*\-•]\s+", "", line)
-            children = _parse_inline(line)
+            children, defs = _parse_inline(line, link_symbols)
             if children:
-                blocks.append(_block(children, style="normal", bullet=bullet))
+                blocks.append(_block(children, style="normal", mark_defs=defs, bullet=bullet))
 
     return blocks
 
 
-def _parse_inline(text: str) -> list[dict]:
-    """Split text on **bold** markers and return span children."""
-    parts = re.split(r"\*\*(.+?)\*\*", text)
-    children = []
-    for i, part in enumerate(parts):
+_LINK = re.compile(r"\[([^\]]+)\]\((/[^)\s]*|https?://[^)\s]+)\)")
+
+
+def _parse_inline(text: str, link_symbols: Optional[set] = None) -> tuple[list[dict], list[dict]]:
+    """Split **bold** and [text](href); returns (children, markDefs).
+
+    A bold token that is exactly a validated ticker (optionally with a trailing
+    colon) becomes a link to /quote/<SYM>."""
+    children: list[dict] = []
+    defs: list[dict] = []
+
+    def add(txt: str, marks: list[str], href: Optional[str] = None):
+        if not txt:
+            return
+        m = list(marks)
+        if href:
+            k = _key()
+            defs.append({"_key": k, "_type": "link", "href": href})
+            m.append(k)
+        children.append(_span(txt, m))
+
+    for i, part in enumerate(re.split(r"\*\*(.+?)\*\*", text)):
         if not part:
             continue
         marks = ["strong"] if i % 2 == 1 else []
-        children.append(_span(part, marks))
-    return children
+        tm = re.fullmatch(r"([A-Z]{1,5}(?:\.[A-Z])?)(:?)", part)
+        if marks and tm and link_symbols and tm.group(1) in link_symbols:
+            add(tm.group(1), marks, f"/quote/{tm.group(1)}")
+            add(tm.group(2), marks)
+            continue
+        pos = 0
+        for lm in _LINK.finditer(part):
+            add(part[pos:lm.start()], marks)
+            add(lm.group(1), marks, lm.group(2))
+            pos = lm.end()
+        add(part[pos:], marks)
+    return children, defs
 
 
 # ---------------------------------------------------------------------------
@@ -638,6 +714,7 @@ def _publish_to_sanity(
     mode: str,
     published_at: str,
     dry_run: bool = False,
+    related_tickers: Optional[list[str]] = None,
 ) -> Optional[str]:
     """Create and immediately publish a post to Sanity. Returns the document ID."""
     if not SANITY_TOKEN:
@@ -650,8 +727,13 @@ def _publish_to_sanity(
         {"_type": "reference", "_ref": CATEGORY_IDS["news-impact"], "_key": _key()},
     ]
 
-    body_blocks = _markdown_to_portable_text(body_markdown)
-    caveman_blocks = _markdown_to_portable_text(caveman_markdown)
+    link_symbols = _valid_symbols(
+        list(related_tickers or []) + re.findall(r"\*\*([A-Z]{1,5}(?:\.[A-Z])?):?\*\*", body_markdown)
+    )
+    footer = f"\n\n{CTA}\n\n_{DISCLAIMER}_"
+    body_blocks = _markdown_to_portable_text(body_markdown + footer.replace("_", ""), link_symbols)
+    caveman_blocks = _markdown_to_portable_text(caveman_markdown, link_symbols)
+    related = [t for t in (related_tickers or []) if t in link_symbols][:6]
 
     document = {
         "_id": doc_id,
@@ -661,6 +743,8 @@ def _publish_to_sanity(
         "author": {"_type": "reference", "_ref": AUTHOR_ID},
         "categories": category_refs,
         "publishedAt": published_at,
+        "excerpt": _excerpt_from(body_markdown),
+        "relatedTickers": related,
         "body": body_blocks,
         "cavemanBody": caveman_blocks,
     }
@@ -1020,6 +1104,7 @@ async def main(args: argparse.Namespace) -> dict:
             mode=args.mode,
             published_at=now_utc.isoformat(),
             dry_run=args.dry_run,
+            related_tickers=top_tickers,
         )
         log.info("Sanity document ID: %s", doc_id)
         meta["body_chars"] = len(body_markdown)

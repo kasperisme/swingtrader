@@ -47,6 +47,20 @@ export const postType = defineType({
       type: 'datetime',
     }),
     defineField({
+      name: 'excerpt',
+      type: 'text',
+      rows: 3,
+      validation: (Rule) => Rule.max(200),
+      description: 'Meta description and lede (max ~160 chars).',
+    }),
+    defineField({
+      name: 'relatedTickers',
+      title: 'Related tickers',
+      type: 'array',
+      of: [{type: 'string'}],
+      description: 'Symbols discussed; rendered as /quote links and used in structured data.',
+    }),
+    defineField({
       name: 'body',
       type: 'blockContent',
     }),

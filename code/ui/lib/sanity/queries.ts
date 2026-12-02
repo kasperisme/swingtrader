@@ -121,11 +121,15 @@ export const blogPostBySlugQuery = `
     title,
     "slug": slug.current,
     "excerpt": coalesce(excerpt, ""),
+    "updatedAt": _updatedAt,
+    "relatedTickers": coalesce(relatedTickers, []),
     publishedAt,
     "authorName": author->name,
     body,
     cavemanBody,
-    "readingTimeMinutes": round(length(pt::text(body)) / 5 / 200)
+    "readingTimeMinutes": round(length(pt::text(body)) / 5 / 200),
+    "prev": *[_type == "post" && defined(slug.current) && publishedAt < ^.publishedAt] | order(publishedAt desc)[0]{title, "slug": slug.current},
+    "next": *[_type == "post" && defined(slug.current) && publishedAt > ^.publishedAt] | order(publishedAt asc)[0]{title, "slug": slug.current}
   }
 `;
 

@@ -1,13 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ShareButtons } from "./share-buttons";
 import { CavemanContent } from "@/components/caveman-content";
 import { isSanityConfigured, sanityFetch } from "@/lib/sanity/client";
 import { blogPostBySlugQuery } from "@/lib/sanity/queries";
+import { SITE_URL } from "@/lib/site";
 import type { BlogPost } from "@/lib/sanity/types";
+
+// First normal paragraph of the body, plain text, for posts with no excerpt.
+function leadFromBody(body: BlogPost["body"] | undefined): string {
+  for (const b of body ?? []) {
+    if (b?._type !== "block" || b.style !== "normal" || b.listItem) continue;
+    const t = (b.children ?? []).map((c: { text?: string }) => c.text ?? "").join("").replace(/\s+/g, " ").trim();
+    if (t.length > 40) return t.length > 155 ? t.slice(0, 155).replace(/\s\S*$/, "") + "…" : t;
+  }
+  return "";
+}
 
 function formatDate(date: string): string {
   const parsed = new Date(date);
@@ -37,7 +47,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { alternates: { canonical }, robots: { index: false, follow: true } };
   }
 
-  const description = post.excerpt?.trim() || undefined;
+  const description =
+    post.excerpt?.trim() || leadFromBody(post.body) || undefined;
+  const images = [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: post.title }];
   return {
     title: post.title,
     description,
@@ -48,9 +60,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: post.title,
       description,
       publishedTime: post.publishedAt ?? undefined,
+      modifiedTime: post.updatedAt ?? undefined,
       authors: post.authorName ? [post.authorName] : undefined,
+      images,
     },
-    twitter: { card: "summary_large_image", title: post.title, description },
+    twitter: { card: "summary_large_image", title: post.title, description, images: ["/opengraph-image.png"] },
   };
 }
 
@@ -74,13 +88,48 @@ export default async function BlogPostPage({ params }: Props) {
     notFound();
   }
 
-  const headersList = await headers();
-  const host = headersList.get("host") ?? "www.newsimpactscreener.com";
-  const protocol = host.startsWith("localhost") ? "http" : "https";
-  const canonicalUrl = `${protocol}://${host}/blog/${slug}`;
+  const canonicalUrl = `${SITE_URL}/blog/${slug}`;
+  const description =
+    post.excerpt?.trim() || leadFromBody(post.body);
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BlogPosting",
+        headline: post.title,
+        description,
+        datePublished: post.publishedAt,
+        dateModified: post.updatedAt ?? post.publishedAt,
+        mainEntityOfPage: canonicalUrl,
+        url: canonicalUrl,
+        image: `${SITE_URL}/opengraph-image.png`,
+        author: post.authorName
+          ? { "@type": "Person", name: post.authorName }
+          : { "@type": "Organization", name: "News Impact Screener", url: SITE_URL },
+        publisher: { "@type": "Organization", name: "News Impact Screener", url: SITE_URL },
+        about: (post.relatedTickers ?? []).map((t) => ({
+          "@type": "Corporation",
+          tickerSymbol: t,
+          url: `${SITE_URL}/quote/${t}`,
+        })),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+          { "@type": "ListItem", position: 2, name: "Blog", item: `${SITE_URL}/blog` },
+          { "@type": "ListItem", position: 3, name: post.title, item: canonicalUrl },
+        ],
+      },
+    ],
+  };
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 md:py-20">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
+      />
       {/* Back link */}
       <Link
         href="/blog"
@@ -144,6 +193,50 @@ export default async function BlogPostPage({ params }: Props) {
           </Suspense>
         </div>
       </article>
+
+      {(post.relatedTickers?.length ?? 0) > 0 && (
+        <section className="mt-12" aria-label="Tickers in this post">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            Tickers in this post
+          </h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {post.relatedTickers!.map((t) => (
+              <Link
+                key={t}
+                href={`/quote/${t}`}
+                className="rounded-full border border-border px-3 py-1 text-sm hover:bg-muted transition-colors"
+              >
+                {t}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <p className="mt-10 text-sm text-muted-foreground">
+        Explore more: <Link className="underline underline-offset-4" href="/research">priced-in research</Link>
+        {" · "}
+        <Link className="underline underline-offset-4" href="/arena">the Arena</Link>
+        {" · "}
+        <Link className="underline underline-offset-4" href="/marketscreenings">market screener</Link>
+      </p>
+
+      {(post.prev || post.next) && (
+        <nav className="mt-8 grid gap-4 sm:grid-cols-2" aria-label="More posts">
+          {post.prev ? (
+            <Link href={`/blog/${post.prev.slug}`} className="rounded-lg border border-border p-4 hover:bg-muted transition-colors">
+              <span className="text-xs text-muted-foreground">← Previous</span>
+              <span className="mt-1 block text-sm font-medium">{post.prev.title}</span>
+            </Link>
+          ) : <span />}
+          {post.next ? (
+            <Link href={`/blog/${post.next.slug}`} className="rounded-lg border border-border p-4 text-right hover:bg-muted transition-colors">
+              <span className="text-xs text-muted-foreground">Next →</span>
+              <span className="mt-1 block text-sm font-medium">{post.next.title}</span>
+            </Link>
+          ) : <span />}
+        </nav>
+      )}
 
       {/* Footer nav */}
       <div className="mt-16 pt-8 border-t border-border flex items-center justify-between gap-4 flex-wrap">
