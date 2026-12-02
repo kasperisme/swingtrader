@@ -391,6 +391,51 @@ def _link_company_names(blocks: list[dict], names: dict[str, str]) -> list[dict]
     return out
 
 
+_PAREN_TK = re.compile(rf"\(\s*({_TK}(?:\s*[,/&]\s*{_TK})*)\s*\)")
+
+
+def _paren_candidates(blocks: list[dict]) -> list[str]:
+    out: list[str] = []
+    for b in blocks or []:
+        for c in b.get("children", []):
+            for m in _PAREN_TK.finditer(c.get("text", "")):
+                out += [_norm_symbol(x) for x in re.findall(_TK, m.group(1))]
+    return [x for x in dict.fromkeys(out) if x not in _NOT_TICKER_LABELS]
+
+
+def _link_paren_tickers(blocks: list[dict], valid: set[str]) -> list[dict]:
+    """'Crypto Asset Volatility (COIN, HOOD)' -> each bracketed ticker links to /quote/<SYM>."""
+    out = []
+    for b in blocks or []:
+        if b.get("_type") != "block":
+            out.append(b); continue
+        kids, defs = [], list(b.get("markDefs", []))
+        for c in b.get("children", []):
+            text, marks = c.get("text", ""), c.get("marks", [])
+            if not set(marks) <= {"strong", "em"} or not _PAREN_TK.search(text):
+                kids.append(c); continue
+            pos = 0
+            for m in _PAREN_TK.finditer(text):
+                syms = re.findall(_TK, m.group(1))
+                if not all(_norm_symbol(x) in valid for x in syms):
+                    continue
+                inner = m.start(1)
+                kids.append({**c, "_key": _key(), "text": text[pos:inner]})
+                cur = inner
+                for sym in syms:
+                    i = text.index(sym, cur)
+                    if i > cur:
+                        kids.append({**c, "_key": _key(), "text": text[cur:i]})
+                    k = _key()
+                    defs.append({"_key": k, "_type": "link", "href": f"/quote/{_norm_symbol(sym)}"})
+                    kids.append({**c, "_key": _key(), "text": sym, "marks": [*marks, k]})
+                    cur = i + len(sym)
+                pos = cur
+            kids.append({**c, "_key": _key(), "text": text[pos:]})
+        out.append({**b, "children": [k for k in kids if k.get("text")], "markDefs": defs})
+    return out
+
+
 def _excerpt_from(md: str, limit: int = 158) -> str:
     """First sentence(s) of the opening paragraph, plain text, <= limit chars."""
     for para in re.split(r"\n{2,}", md.strip()):
@@ -823,6 +868,9 @@ def _publish_to_sanity(
     names = _company_names(related)
     body_blocks = _link_company_names(body_blocks, names)
     caveman_blocks = _link_company_names(caveman_blocks, names)
+    paren_valid = _valid_symbols(_paren_candidates(body_blocks) + _paren_candidates(caveman_blocks))
+    body_blocks = _link_paren_tickers(body_blocks, paren_valid)
+    caveman_blocks = _link_paren_tickers(caveman_blocks, paren_valid)
 
     document = {
         "_id": doc_id,

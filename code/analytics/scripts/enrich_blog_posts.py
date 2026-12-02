@@ -68,6 +68,11 @@ def main(a):
         sets = {"body": g._link_company_names(link_blocks(d.get("body"), valid), names),
                 "cavemanBody": g._link_company_names(link_blocks(d.get("cavemanBody"), valid), names),
                 "excerpt": lead(d.get("body")), "relatedTickers": related}
+        pv = g._valid_symbols(g._paren_candidates(d.get("body")) + g._paren_candidates(d.get("cavemanBody")))
+        sets["body"] = g._link_paren_tickers(sets["body"], pv)
+        sets["cavemanBody"] = g._link_paren_tickers(sets["cavemanBody"], pv)
+        related = list(dict.fromkeys(related + [t for t in g._paren_candidates(d.get("body")) if t in pv]))[:8]
+        sets["relatedTickers"] = related
         print(d["_id"], related, "|", sets["excerpt"][:70])
         if a.apply:
             httpx.post(f"{API}/mutate/{g.SANITY_DATASET}", headers=H, timeout=60,
