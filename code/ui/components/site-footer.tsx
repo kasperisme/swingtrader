@@ -28,6 +28,20 @@ export function SiteFooter() {
           <span className="ml-2">— news connected to markets.</span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground sm:gap-x-5">
+          {/* Discovery hubs — crawl path to deep content */}
+          <Link href="/articles" className="transition-colors hover:text-foreground">
+            Articles
+          </Link>
+          <Link href="/topics" className="transition-colors hover:text-foreground">
+            Topics
+          </Link>
+          <Link href="/quote" className="transition-colors hover:text-foreground">
+            Quotes
+          </Link>
+          <Link href="/research" className="transition-colors hover:text-foreground">
+            Research
+          </Link>
+          <span className="hidden h-3 w-px bg-border sm:inline-block" />
           <a
             href={SITE_X_PROFILE_URL}
             target="_blank"

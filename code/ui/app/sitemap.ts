@@ -16,6 +16,33 @@ import { SITE_URL } from "@/lib/site";
 // so all ~6.5k sitemap URLs were redirects (GSC: 1,600 submitted / 0 indexed).
 const baseUrl = SITE_URL;
 
+// ── Alerting thresholds ─────────────────────────────────────────────────────
+// If a sitemap block returns fewer than these counts, something is wrong — a
+// timeout, a failed query, or a schema change. Log structured errors so
+// monitoring can alert on them. These are set well below expected production
+// counts (articles ~1200+, quotes ~1400+) to catch failures, not normal variance.
+const ARTICLE_MIN_THRESHOLD = 100;
+const QUOTE_MIN_THRESHOLD = 100;
+
+function logSitemapAnomaly(
+  block: string,
+  expected: number,
+  actual: number,
+  error?: unknown,
+): void {
+  const payload = {
+    event: "sitemap_anomaly",
+    block,
+    expected,
+    actual,
+    shortfall: expected - actual,
+    error: error instanceof Error ? error.message : String(error ?? ""),
+    timestamp: new Date().toISOString(),
+  };
+  // Structured JSON for log aggregators (Vercel, Datadog, etc.)
+  console.error(`[sitemap:anomaly] ${JSON.stringify(payload)}`);
+}
+
 // Cap article URLs. This was 5,000 unfiltered — the newest slugs in
 // news_articles, whatever they were about — and that made 74% of everything
 // offered to a crawler a wrapper around a third-party headline: law-firm
@@ -297,7 +324,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: "monthly" as const,
         priority: 0.6,
       }));
+    // Alert if count is suspiciously low — likely a timeout or query failure
+    if (articleRoutes.length < ARTICLE_MIN_THRESHOLD) {
+      logSitemapAnomaly("articles", ARTICLE_MIN_THRESHOLD, articleRoutes.length);
+    }
   } catch (e) {
+    logSitemapAnomaly("articles", ARTICLE_MIN_THRESHOLD, 0, e);
     console.warn("[sitemap] failed to list articles", e);
   }
 
@@ -342,6 +374,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.6,
     }));
 
+    // Alert if count is suspiciously low — likely a timeout or RPC failure
+    if (quoteRoutes.length < QUOTE_MIN_THRESHOLD) {
+      logSitemapAnomaly("quotes", QUOTE_MIN_THRESHOLD, quoteRoutes.length);
+    }
+
     // The hub runs to ~74 pages and its pager renders only a 5-page window, so
     // reaching the tail means walking the whole chain — which never happens on
     // a small crawl budget. Listing the pages gives every ticker beyond
@@ -360,6 +397,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       });
     }
   } catch (e) {
+    logSitemapAnomaly("quotes", QUOTE_MIN_THRESHOLD, 0, e);
     console.warn("[sitemap] failed to list quote tickers", e);
   }
 

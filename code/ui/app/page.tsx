@@ -36,6 +36,7 @@ import { isSanityConfigured, sanityFetch } from "@/lib/sanity/client";
 import { landingPageQuery } from "@/lib/sanity/queries";
 import type { LandingPage, LandingCardItem, LandingStep } from "@/lib/sanity/types";
 import { listMarketScreenings, getLatestMarketScreeningResultRows } from "@/app/actions/market-screenings";
+import { listCoveredTickers, type CoveredTicker } from "@/app/actions/quotes";
 
 // Self-canonical. The root layout deliberately no longer sets one, because
 // `alternates` is inherited by every child route that doesn't override it.
@@ -235,6 +236,80 @@ async function cachedNarrativeShowcase() {
 }
 
 /**
+ * Featured content for SEO: direct links to deep article and quote pages.
+ *
+ * Every page on the site now links to discovery hubs via the footer, but the
+ * homepage is the only place where specific articles and tickers get direct
+ * equity. This is the signal that tells crawlers which deep pages matter most.
+ */
+type FeaturedArticle = {
+  slug: string;
+  title: string;
+  source: string | null;
+  publishedAt: string | null;
+};
+
+async function loadFeaturedContent(): Promise<{
+  articles: FeaturedArticle[];
+  tickers: CoveredTicker[];
+}> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("featured-content");
+
+  const [articlesResult, tickersResult] = await Promise.all([
+    // Recent articles from the sitemap's gated set (names a real, covered
+    // ticker; no litigation wire) — the same pages we ask Google to index.
+    // Raw newest news_articles would hand homepage equity to wire filler.
+    (async () => {
+      try {
+        const { createServiceClient } = await import("@/lib/supabase/service");
+        const supabase = createServiceClient();
+        const { data: picks, error: pickErr } = await supabase
+          .schema("swingtrader")
+          .from("sitemap_article_urls")
+          .select("slug")
+          .order("published_at", { ascending: false })
+          .limit(6);
+        if (pickErr || !picks?.length) return [];
+        const slugs = picks.map((r) => r.slug as string);
+        const { data, error } = await supabase
+          .schema("swingtrader")
+          .from("news_articles")
+          .select("slug, title, source, published_at")
+          .in("slug", slugs)
+          .not("has_analysis", "is", false);
+        if (error || !data) return [];
+        const bySlug = new Map(data.map((r) => [r.slug as string, r]));
+        return slugs.flatMap((slug) => {
+          const r = bySlug.get(slug);
+          if (!r?.title) return [];
+          return [{
+            slug,
+            title: r.title as string,
+            source: r.source as string | null,
+            publishedAt: r.published_at as string | null,
+          }];
+        });
+      } catch {
+        return [];
+      }
+    })(),
+    // Top covered tickers by recent news volume
+    (async () => {
+      try {
+        const page = await listCoveredTickers({ days: 14, limit: 8 });
+        return page.items;
+      } catch {
+        return [];
+      }
+    })(),
+  ]);
+
+  return { articles: articlesResult, tickers: tickersResult };
+}
+
+/**
  * Market screenings preview for the landing page.
  *
  * Extracted so it can be started alongside the CMS and narrative reads rather
@@ -311,12 +386,14 @@ export default async function Home() {
   // that serialisation was most of this page's server time: nothing renders
   // until the last one lands, and `noStore()` means it happens on every single
   // request. None of them needs another's result, so they go together.
-  const [cms, narrative, screenings] = await Promise.all([
+  const [cms, narrative, screenings, featured] = await Promise.all([
     isSanityConfigured ? cachedLandingCms() : Promise.resolve<LandingPage | null>(null),
     cachedNarrativeShowcase(),
     loadScreeningsPreview(),
+    loadFeaturedContent(),
   ]);
   const { marketScreeningsPreview, momentumExportHref, momentumPreview } = screenings;
+  const { articles: featuredArticles, tickers: featuredTickers } = featured;
 
   const heroBadgeText = cms?.heroBadgeText ?? "Narrative trading · for self-directed investors";
   const heroHeadlinePart1 = cms?.heroHeadlinePart1 ?? "Every price is a story.";
@@ -813,6 +890,98 @@ export default async function Home() {
 
       {/* ── INSTAGRAM ────────────────────────────────────────────── */}
       <InstagramSection />
+
+      {/* ── DISCOVER (SEO: direct links to deep content) ──────────── */}
+      {(featuredArticles.length > 0 || featuredTickers.length > 0) && (
+        <section className="border-t border-border py-14 md:py-20">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber-500">
+              Discover
+            </p>
+            <h2 className="mt-3 text-balance text-2xl font-bold tracking-tight sm:text-3xl">
+              Trending coverage
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              The latest headlines and most-covered tickers in the past two weeks.
+            </p>
+
+            <div className="mt-10 grid gap-10 lg:grid-cols-2">
+              {/* Recent articles */}
+              {featuredArticles.length > 0 && (
+                <div>
+                  <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                    <Newspaper className="h-4 w-4 text-amber-400" />
+                    Recent Articles
+                  </h3>
+                  <ul className="space-y-3">
+                    {featuredArticles.map((article) => (
+                      <li key={article.slug}>
+                        <Link
+                          href={`/articles/${article.slug}`}
+                          className="group block rounded-lg border border-border/60 bg-card/40 px-4 py-3 transition-colors hover:border-amber-400/60 hover:bg-amber-500/5"
+                        >
+                          <p className="line-clamp-2 text-sm font-medium leading-snug group-hover:text-amber-400">
+                            {article.title}
+                          </p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {article.source ?? "News"}
+                            {article.publishedAt && (
+                              <> · {new Date(article.publishedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</>
+                            )}
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    href="/articles"
+                    className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-amber-400 hover:underline"
+                  >
+                    View all articles
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
+
+              {/* Top tickers */}
+              {featuredTickers.length > 0 && (
+                <div>
+                  <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                    <TrendingUp className="h-4 w-4 text-amber-400" />
+                    Top Covered Tickers
+                  </h3>
+                  <ul className="grid grid-cols-2 gap-3">
+                    {featuredTickers.map((ticker) => (
+                      <li key={ticker.ticker}>
+                        <Link
+                          href={`/quote/${ticker.ticker}`}
+                          className="group flex min-w-0 items-center gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3 transition-colors hover:border-amber-400/60 hover:bg-amber-500/5"
+                        >
+                          <span className="text-base font-bold tracking-tight group-hover:text-amber-400">
+                            {ticker.ticker}
+                          </span>
+                          {ticker.companyName && (
+                            <span className="ml-auto truncate text-xs text-muted-foreground">
+                              {ticker.companyName}
+                            </span>
+                          )}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    href="/quote"
+                    className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-amber-400 hover:underline"
+                  >
+                    Browse all tickers
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ── HOW IT WORKS ─────────────────────────────────────────── */}
       <section id="how-it-works" className="border-t border-border py-16 md:py-24">
