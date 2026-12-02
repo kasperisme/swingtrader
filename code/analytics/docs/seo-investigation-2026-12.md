@@ -50,6 +50,11 @@ carry a Google-only noindex (Bing unaffected) and are out of the sitemap
 `inspect` on the 216-URL sample at +2 and +4 weeks; reintroduce articles in
 stages (gated set, last 30 days) once non-article pages index.
 
+**DONE 2026-12-02 (e215b3a) — quote sitemap trimmed:** 776 quote URLs (731
+priced-in tickers + top 200 most-covered; was 1,500), no `/quote?page=N`; sitemap
+1,564 URLs. The page's own rule (>=3 catalysts OR priced-in) passes 1,392 of
+1,400 old URLs, so it was not a filter. `GOOGLE_QUOTE_SITEMAP_FULL=1` reverts.
+
 **Plan (two non-confounding tracks):**
 1. Experiment: Request indexing for /terms, /pricing, /articles; re-run `inspect`
    in 2-4 weeks. Still "Crawled - not indexed" => quality/demand, not canonical.
