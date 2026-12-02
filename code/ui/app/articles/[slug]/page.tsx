@@ -41,6 +41,7 @@ import {
   PricePartSkeleton,
   VerdictBanner,
 } from "./_components/verdict-banner";
+import { GOOGLE_INDEXES_ARTICLES } from "@/lib/seo-flags";
 
 const SITE_BASE_URL = SITE_URL;
 
@@ -894,7 +895,20 @@ export async function generateMetadata({
     description,
     alternates: { canonical },
     // Nothing to index on a thin page, but its links still lead somewhere.
-    ...(thin ? { robots: { index: false, follow: true } } : {}),
+    // Otherwise indexable everywhere except Google while the site is rebuilt
+    // from its non-article pages (see lib/seo-flags.ts) — `googleBot` renders
+    // as <meta name="googlebot">, so Bing is unaffected.
+    ...(thin
+      ? { robots: { index: false, follow: true } }
+      : GOOGLE_INDEXES_ARTICLES
+        ? {}
+        : {
+            robots: {
+              index: true,
+              follow: true,
+              googleBot: { index: false, follow: true },
+            },
+          }),
     openGraph: {
       type: "article",
       title: article.title,

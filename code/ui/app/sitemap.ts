@@ -1,3 +1,4 @@
+import { GOOGLE_INDEXES_ARTICLES } from "@/lib/seo-flags";
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { isSanityConfigured, sanityFetch } from "@/lib/sanity/client";
@@ -465,7 +466,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...staticRoutes,
     ...topicRoutes,
     ...screeningRoutes,
-    ...articleRoutes,
+    // Barebones-for-Google: article URLs stay out of the sitemap until
+    // GOOGLE_INDEX_ARTICLES=1. articleRoutes is still fetched so /articles keeps
+    // a true lastmod.
+    ...(GOOGLE_INDEXES_ARTICLES ? articleRoutes : []),
     ...quoteRoutes,
     ...quoteIndexRoutes,
     ...docRoutes,
