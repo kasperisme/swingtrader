@@ -61,7 +61,7 @@ export const portableTextComponents: PortableTextComponents = {
             className="text-primary underline underline-offset-4 hover:text-primary/80 transition-colors"
           >
             {quote && (
-              <TickerLogo symbol={quote[1]} size={16} className="mr-1 inline-grid align-[-3px] rounded-[4px] no-underline" />
+              <TickerLogo symbol={quote[1]} size={16} inline className="mr-1 rounded-[4px]" />
             )}
             {children}
           </Link>
