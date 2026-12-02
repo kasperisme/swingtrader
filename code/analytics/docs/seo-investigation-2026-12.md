@@ -55,6 +55,11 @@ priced-in tickers + top 200 most-covered; was 1,500), no `/quote?page=N`; sitema
 1,564 URLs. The page's own rule (>=3 catalysts OR priced-in) passes 1,392 of
 1,400 old URLs, so it was not a filter. `GOOGLE_QUOTE_SITEMAP_FULL=1` reverts.
 
+**DONE 2026-12-02 (7d75950) — quote pages outside the set noindexed for Google:**
+the ~700 quote pages not in the sitemap's 776 now carry `googlebot: noindex,follow`
+(Bing unaffected). Verified on prod: ANT (top-covered) and AA (priced-in) stay
+indexable, BBD (neither) gets the Google-only noindex.
+
 **Plan (two non-confounding tracks):**
 1. Experiment: Request indexing for /terms, /pricing, /articles; re-run `inspect`
    in 2-4 weeks. Still "Crawled - not indexed" => quality/demand, not canonical.
