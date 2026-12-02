@@ -481,6 +481,33 @@ async def _call_ollama(prompt: str) -> str:
     )
 
 
+async def _make_headline(body_markdown: str, period_label: str, date_str: str, fallback: str) -> str:
+    """One-line headline carrying the post's key message; falls back to the generic title."""
+    try:
+        raw = await _ollama_simple_chat(
+            system=(
+                "You write sharp, factual headlines for market analysis posts. "
+                "Output ONE line only: no quotes, no markdown, no emojis, no hype."
+            ),
+            user=(
+                f"Write a headline for this {period_label} post dated {date_str}. "
+                f"Format exactly: '{period_label} {date_str}: <key message>'. "
+                "The key message is the post's main takeaway (what moved and which way), "
+                "max 70 characters after the colon, specific, no clickbait.\n\n"
+                + body_markdown[:1800]
+            ),
+            num_predict=60,
+            label="Headline",
+        )
+        line = raw.strip().splitlines()[0].strip().strip("\"'*# ")
+        if line.startswith(f"{period_label} {date_str}:") and 25 <= len(line) <= 110:
+            return line
+        log.warning("Headline rejected, using fallback: %r", line)
+    except Exception as exc:  # never block publishing on a headline
+        log.warning("Headline generation failed: %s", exc)
+    return fallback
+
+
 async def _call_ollama_caveman(body_markdown: str) -> str:
     """Compress the blog post body into caveman style."""
     return await _ollama_simple_chat(
@@ -514,15 +541,22 @@ def _span(text: str, marks: Optional[list[str]] = None) -> dict:
 
 
 def _block(
-    children: list[dict], style: str = "normal", mark_defs: Optional[list] = None
+    children: list[dict],
+    style: str = "normal",
+    mark_defs: Optional[list] = None,
+    bullet: bool = False,
 ) -> dict:
-    return {
+    block = {
         "_type": "block",
         "_key": _key(),
         "style": style,
         "markDefs": mark_defs or [],
         "children": children,
     }
+    if bullet:
+        block["listItem"] = "bullet"
+        block["level"] = 1
+    return block
 
 
 def _markdown_to_portable_text(md: str) -> list[dict]:
@@ -562,9 +596,12 @@ def _markdown_to_portable_text(md: str) -> list[dict]:
             line = line.strip()
             if not line:
                 continue
+            bullet = bool(re.match(r"^[*\-•]\s+", line))
+            if bullet:
+                line = re.sub(r"^[*\-•]\s+", "", line)
             children = _parse_inline(line)
             if children:
-                blocks.append(_block(children, style="normal"))
+                blocks.append(_block(children, style="normal", bullet=bullet))
 
     return blocks
 
@@ -595,6 +632,7 @@ def _slug_from_title(title: str) -> str:
 
 def _publish_to_sanity(
     title: str,
+    slug: str,
     body_markdown: str,
     caveman_markdown: str,
     mode: str,
@@ -606,7 +644,6 @@ def _publish_to_sanity(
         raise RuntimeError("SANITY_TOKEN is not set in .env")
 
     doc_id = f"blog-auto-{uuid.uuid4().hex[:16]}"
-    slug = _slug_from_title(title)
 
     category_refs = [
         {"_type": "reference", "_ref": CATEGORY_IDS[mode], "_key": _key()},
@@ -960,6 +997,7 @@ async def main(args: argparse.Namespace) -> dict:
     if not args.skip_sanity:
         prompt = _build_prompt(args.mode, articles, tickers_map, company_meta, now_et)
         body_markdown = await _call_ollama(prompt)
+        title = await _make_headline(body_markdown, period_label, date_str, title)
         log.info("Generated post: %r (%d chars)", title, len(body_markdown))
 
         caveman_markdown = await _call_ollama_caveman(body_markdown)
@@ -976,6 +1014,7 @@ async def main(args: argparse.Namespace) -> dict:
             print("=" * 60 + "\n")
         doc_id = _publish_to_sanity(
             title=title,
+            slug=slug,
             body_markdown=body_markdown,
             caveman_markdown=caveman_markdown,
             mode=args.mode,
