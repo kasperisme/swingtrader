@@ -15,7 +15,9 @@ import {
   cachedPeers,
   cachedPricedIn,
   cachedProfile,
+  cachedTopCovered,
 } from "./_data";
+import { GOOGLE_QUOTE_SITEMAP_FULL } from "@/lib/seo-flags";
 import { peerLabel, type TickerPeer } from "@/lib/quote/peers";
 import { getCeoForSymbol } from "@/lib/ceos";
 import { PricedInPanel } from "./_components/priced-in-panel";
@@ -125,16 +127,33 @@ function isSubstantive(
   return !events.ok || events.events.length >= 3 || Boolean(pricedIn);
 }
 
+/**
+ * Is this ticker one of the pages we offer Google right now? Mirrors the
+ * sitemap: a published priced-in reconstruction, or one of the most-covered
+ * tickers. Fails OPEN when the coverage list could not be read.
+ */
+function googleKeepsQuote(
+  symbol: string,
+  pricedIn: unknown,
+  topCovered: string[] | null,
+): boolean {
+  if (GOOGLE_QUOTE_SITEMAP_FULL) return true;
+  if (Boolean(pricedIn)) return true;
+  if (topCovered === null) return true;
+  return topCovered.includes(symbol);
+}
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ symbol: string }>;
 }): Promise<Metadata> {
   const symbol = normSymbol((await params).symbol);
-  const [profile, eventsResult, pricedIn] = await Promise.all([
+  const [profile, eventsResult, pricedIn, topCovered] = await Promise.all([
     profileOf(symbol),
     eventsOf(symbol),
     pricedInOf(symbol),
+    cachedTopCovered(),
   ]);
   const events = eventsResult.events;
   const name = profile?.companyName || symbol;
@@ -176,9 +195,18 @@ export async function generateMetadata({
     category: "finance",
     alternates: { canonical },
     // Don't let thin pages dilute the index — see `isSubstantive`.
+    // Not substantive: noindex for everyone. Substantive but outside the set
+    // offered to Google (priced-in or most-covered — see lib/seo-flags.ts):
+    // indexable by Bing, Google-only noindex while the site is rebuilt.
     robots:
       known && isSubstantive(eventsResult, pricedIn)
-        ? { index: true, follow: true }
+        ? googleKeepsQuote(symbol, pricedIn, topCovered)
+          ? { index: true, follow: true }
+          : {
+              index: true,
+              follow: true,
+              googleBot: { index: false, follow: true },
+            }
         : { index: false, follow: true },
     openGraph: {
       title,

@@ -2,7 +2,9 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
 import { fmpGetCompanyProfile, fmpGetOhlc, type FmpOhlcBar } from "@/app/actions/fmp";
+import { listCoveredTickers } from "@/app/actions/quotes";
 import { getPricedInVote } from "@/lib/quote/priced-in";
+import { QUOTE_TOP_COVERED } from "@/lib/seo-flags";
 import { getTickerPeers } from "@/lib/quote/peers";
 import {
   articleIdsTaggedWith,
@@ -97,4 +99,22 @@ export async function cachedBars(symbol: string): Promise<FmpOhlcBar[]> {
   cacheTag(`quote:${symbol}`);
   const res = await fmpGetOhlc(symbol, "1day");
   return res.ok ? res.data : [];
+}
+
+/**
+ * The most-covered tickers — the same head of the coverage list the sitemap
+ * keeps. One shared entry for every quote page, so it is a single cheap RPC per
+ * hour, not one per ticker. Returns null on failure so callers can fail OPEN
+ * (an RPC hiccup must never be what hides a page from Google).
+ */
+export async function cachedTopCovered(): Promise<string[] | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("quote:top-covered");
+  try {
+    const page = await listCoveredTickers({ days: 30, limit: QUOTE_TOP_COVERED });
+    return page.items.map((i) => i.ticker.trim().toUpperCase());
+  } catch {
+    return null;
+  }
 }
