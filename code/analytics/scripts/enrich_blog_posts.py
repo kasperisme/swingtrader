@@ -64,7 +64,9 @@ def main(a):
         cands = list(dict.fromkeys(candidates(d.get("body"))))
         valid = g._valid_symbols(cands)
         related = [t for t in cands if t in valid][:6]
-        sets = {"body": link_blocks(d.get("body"), valid), "cavemanBody": link_blocks(d.get("cavemanBody"), valid),
+        names = g._company_names(related)
+        sets = {"body": g._link_company_names(link_blocks(d.get("body"), valid), names),
+                "cavemanBody": g._link_company_names(link_blocks(d.get("cavemanBody"), valid), names),
                 "excerpt": lead(d.get("body")), "relatedTickers": related}
         print(d["_id"], related, "|", sets["excerpt"][:70])
         if a.apply:

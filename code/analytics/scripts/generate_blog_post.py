@@ -331,6 +331,66 @@ def _label_tickers(text: str) -> Optional[tuple[list[str], str]]:
     return syms, m.group(3)
 
 
+_CORP_SUFFIX = re.compile(
+    r"[,.]?\s+(inc|incorporated|corp|corporation|company|co|ltd|limited|plc|holdings?|group|"
+    r"class [a-c]|common stock|n\.?v|s\.?a|ag|llc|lp)\b\.?", re.I)
+
+
+def _company_names(symbols: list[str]) -> dict[str, str]:
+    """{symbol: short company name} (e.g. TSLA -> 'Tesla') for linking names in headlines."""
+    if not symbols:
+        return {}
+    try:
+        rows = (get_supabase_client().schema("swingtrader").table("tickers")
+                .select("symbol,company_name").in_("symbol", list(set(symbols))).execute().data or [])
+    except Exception as exc:
+        log.warning("Company name lookup failed: %s", exc)
+        return {}
+    out = {}
+    for r in rows:
+        n = (r.get("company_name") or "")
+        for _ in range(3):
+            n = _CORP_SUFFIX.sub("", n)
+        n = re.sub(r"\.com$", "", n.strip(" ,."), flags=re.I)
+        if len(n) >= 4 and n.lower() not in {"the", "first", "united", "american", "general", "global", "national"}:
+            out[r["symbol"]] = n
+    return out
+
+
+def _link_company_names(blocks: list[dict], names: dict[str, str]) -> list[dict]:
+    """Link the first mention of each company name inside bold text to /quote/<SYM>."""
+    done: set[str] = set()
+    out = []
+    for b in blocks:
+        if b.get("_type") != "block":
+            out.append(b); continue
+        kids, defs = [], list(b.get("markDefs", []))
+        for c in b.get("children", []):
+            text = c.get("text", "")
+            if c.get("marks") != ["strong"] or not text:
+                kids.append(c); continue
+            for sym, nm in names.items():
+                if sym in done:
+                    continue
+                m = re.search(rf"(?<![A-Za-z0-9]){re.escape(nm)}(?![A-Za-z0-9])", text, re.I)
+                if not m:
+                    continue
+                k = _key()
+                defs.append({"_key": k, "_type": "link", "href": f"/quote/{sym}"})
+                if m.start():
+                    kids.append({**c, "_key": _key(), "text": text[:m.start()]})
+                kids.append({**c, "_key": _key(), "text": text[m.start():m.end()], "marks": ["strong", k]})
+                text = text[m.end():]
+                done.add(sym)
+                c = {**c, "text": text}
+                if not text:
+                    break
+            if text:
+                kids.append({**c, "_key": _key(), "text": text})
+        out.append({**b, "children": kids, "markDefs": defs})
+    return out
+
+
 def _excerpt_from(md: str, limit: int = 158) -> str:
     """First sentence(s) of the opening paragraph, plain text, <= limit chars."""
     for para in re.split(r"\n{2,}", md.strip()):
@@ -760,6 +820,9 @@ def _publish_to_sanity(
     body_blocks = _markdown_to_portable_text(body_markdown + footer.replace("_", ""), link_symbols)
     caveman_blocks = _markdown_to_portable_text(caveman_markdown, link_symbols)
     related = [_norm_symbol(t) for t in (related_tickers or []) if _norm_symbol(t) in link_symbols][:6]
+    names = _company_names(related)
+    body_blocks = _link_company_names(body_blocks, names)
+    caveman_blocks = _link_company_names(caveman_blocks, names)
 
     document = {
         "_id": doc_id,

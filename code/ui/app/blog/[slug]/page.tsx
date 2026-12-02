@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { PostPager } from "./post-pager";
 import { ShareButtons } from "./share-buttons";
 import { CavemanContent } from "@/components/caveman-content";
 import { isSanityConfigured, sanityFetch } from "@/lib/sanity/client";
@@ -221,22 +222,7 @@ export default async function BlogPostPage({ params }: Props) {
         <Link className="underline underline-offset-4" href="/marketscreenings">market screener</Link>
       </p>
 
-      {(post.prev || post.next) && (
-        <nav className="mt-8 grid gap-4 sm:grid-cols-2" aria-label="More posts">
-          {post.prev ? (
-            <Link href={`/blog/${post.prev.slug}`} className="rounded-lg border border-border p-4 hover:bg-muted transition-colors">
-              <span className="text-xs text-muted-foreground">← Previous</span>
-              <span className="mt-1 block text-sm font-medium">{post.prev.title}</span>
-            </Link>
-          ) : <span />}
-          {post.next ? (
-            <Link href={`/blog/${post.next.slug}`} className="rounded-lg border border-border p-4 text-right hover:bg-muted transition-colors">
-              <span className="text-xs text-muted-foreground">Next →</span>
-              <span className="mt-1 block text-sm font-medium">{post.next.title}</span>
-            </Link>
-          ) : <span />}
-        </nav>
-      )}
+      <PostPager prev={post.prev} next={post.next} />
 
       {/* Footer nav */}
       <div className="mt-16 pt-8 border-t border-border flex items-center justify-between gap-4 flex-wrap">
