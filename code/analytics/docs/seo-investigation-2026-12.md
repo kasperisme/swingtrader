@@ -43,6 +43,13 @@ UA-conditional serving, firewall (rules start Nov 22), a Google update on the
 cliff dates. **Still open:** GSC Manual actions; Googlebot rows in Vercel
 firewall logs; production canonical via view-source.
 
+**DONE 2026-12-02 (a40991c) — barebones for Google:** article detail pages now
+carry a Google-only noindex (Bing unaffected) and are out of the sitemap
+(2,352 URLs, 0 articles, 1,500 quotes). Switch back on with
+`GOOGLE_INDEX_ARTICLES=1` + redeploy (`code/ui/lib/seo-flags.ts`). Next: re-run
+`inspect` on the 216-URL sample at +2 and +4 weeks; reintroduce articles in
+stages (gated set, last 30 days) once non-article pages index.
+
 **Plan (two non-confounding tracks):**
 1. Experiment: Request indexing for /terms, /pricing, /articles; re-run `inspect`
    in 2-4 weeks. Still "Crawled - not indexed" => quality/demand, not canonical.
