@@ -15,3 +15,17 @@
  * Set GOOGLE_INDEX_ARTICLES=1 (and redeploy) to switch articles back on.
  */
 export const GOOGLE_INDEXES_ARTICLES = process.env.GOOGLE_INDEX_ARTICLES === "1";
+
+/**
+ * Quote pages offered to Google in the sitemap.
+ *
+ * Off (default, barebones): only the pages that carry work that is ours — every
+ * ticker with a published priced-in reconstruction, plus the QUOTE_TOP_COVERED
+ * most-covered tickers. Measured 2026-12-02: ~776 URLs instead of 1,500. The
+ * page's own indexability rule (>= 3 catalysts OR priced-in) passes for 99% of
+ * the old list, so it was not a useful filter on its own.
+ *
+ * Set GOOGLE_QUOTE_SITEMAP_FULL=1 to list the broad top-1,500 again.
+ */
+export const GOOGLE_QUOTE_SITEMAP_FULL = process.env.GOOGLE_QUOTE_SITEMAP_FULL === "1";
+export const QUOTE_TOP_COVERED = 200;

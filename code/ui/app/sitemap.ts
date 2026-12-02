@@ -1,4 +1,8 @@
-import { GOOGLE_INDEXES_ARTICLES } from "@/lib/seo-flags";
+import {
+  GOOGLE_INDEXES_ARTICLES,
+  GOOGLE_QUOTE_SITEMAP_FULL,
+  QUOTE_TOP_COVERED,
+} from "@/lib/seo-flags";
 import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { isSanityConfigured, sanityFetch } from "@/lib/sanity/client";
@@ -368,6 +372,36 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (seen.size >= QUOTE_SITEMAP_LIMIT) break;
     }
 
+    // Barebones-for-Google: keep only tickers with a published priced-in
+    // reconstruction plus the most-covered few. `seen` is already ordered by
+    // coverage, so the head of it IS the most-covered set.
+    if (!GOOGLE_QUOTE_SITEMAP_FULL) {
+      const pricedIn = new Set<string>();
+      const supabaseQ = createServiceClient();
+      const rows = await fetchAllRows<{ ticker: string }>(
+        (from, to) =>
+          supabaseQ
+            .schema("swingtrader")
+            .from("research_priced_in")
+            .select("ticker")
+            .eq("published", true)
+            .order("ticker", { ascending: true })
+            .range(from, to),
+        10000,
+      );
+      for (const r of rows) {
+        const t = typeof r.ticker === "string" ? r.ticker.trim().toUpperCase() : "";
+        if (/^[A-Z][A-Z0-9.\-]{0,11}$/.test(t)) pricedIn.add(t);
+      }
+      const topCovered = new Set([...seen.keys()].slice(0, QUOTE_TOP_COVERED));
+      for (const t of [...seen.keys()]) {
+        if (!topCovered.has(t) && !pricedIn.has(t)) seen.delete(t);
+      }
+      // Priced-in tickers outside the coverage window still have a page worth
+      // offering; they just carry no lastmod we can vouch for.
+      for (const t of pricedIn) if (!seen.has(t)) seen.set(t, undefined);
+    }
+
     quoteRoutes = [...seen.entries()].map(([ticker, lastModified]) => ({
       url: `${baseUrl}/quote/${ticker}`,
       lastModified,
@@ -389,7 +423,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       Math.max(1, Math.ceil(total / QUOTE_HUB_PAGE_SIZE)),
     );
     const quotesUpdated = newest(quoteRoutes);
-    for (let page = 2; page <= lastPage; page++) {
+    // Directory pages exist to give the tail a one-hop path; with the list
+    // trimmed there is no tail to reach, so skip them (still crawlable by link).
+    for (let page = 2; GOOGLE_QUOTE_SITEMAP_FULL && page <= lastPage; page++) {
       quoteIndexRoutes.push({
         url: `${baseUrl}/quote?page=${page}`,
         lastModified: quotesUpdated,
