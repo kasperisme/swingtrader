@@ -12,6 +12,13 @@ export const portableTextComponents: PortableTextComponents = {
       <p className="leading-8 text-foreground/90">{children}</p>
     ),
     // The page template owns the single <h1>; body h1 blocks render as h2.
+    // Highlighted summary: the post's opening paragraph.
+    tldr: ({ children }) => (
+      <aside className="my-2 rounded-2xl border border-primary/30 bg-primary/10 p-4 sm:p-5">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-primary">TL;DR</p>
+        <p className="mt-1.5 text-base font-medium leading-7 text-foreground sm:text-lg sm:leading-8">{children}</p>
+      </aside>
+    ),
     h1: ({ children }) => (
       <h2 className="mt-12 mb-4 text-3xl font-bold tracking-tight text-foreground">{children}</h2>
     ),

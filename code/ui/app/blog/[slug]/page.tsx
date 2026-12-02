@@ -27,6 +27,30 @@ function shortDate(date: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(d);
 }
 
+// Auto-generated posts open with an "…Edition — <date>" heading that repeats the page
+// title, then a summary paragraph that repeats the lede. Drop the heading and promote
+// that first paragraph to a highlighted TL;DR (style "tldr"). Render-time only: the
+// stored content is untouched.
+const blockText = (b: { children?: { text?: string }[] }) =>
+  (b.children ?? []).map((c) => c.text ?? "").join("").trim();
+
+function prepareBody(body: BlogPost["body"] | undefined): BlogPost["body"] {
+  const blocks = [...(body ?? [])];
+  while (
+    blocks.length &&
+    blocks[0]?._type === "block" &&
+    /^h[1-4]$/.test(blocks[0].style ?? "") &&
+    /(Pre|Intra)-Market Edition|Edition\s*[—–-]/i.test(blockText(blocks[0]))
+  ) {
+    blocks.shift();
+  }
+  const i = blocks.findIndex((b) => b?._type === "block" && b.style === "normal" && !b.listItem && blockText(b).length > 40);
+  if (i === 0) {
+    blocks[i] = { ...blocks[i], style: "tldr" };
+  }
+  return blocks;
+}
+
 function formatDate(date: string): string {
   const parsed = new Date(date);
   if (Number.isNaN(parsed.getTime())) return "Unscheduled";
@@ -169,13 +193,6 @@ export default async function BlogPostPage({ params }: Props) {
           {post.title}
         </h1>
 
-        {/* Excerpt / lede */}
-        {post.excerpt && (
-          <p className="mt-5 text-lg leading-8 text-muted-foreground border-l-4 border-primary/30 pl-4">
-            {post.excerpt}
-          </p>
-        )}
-
         {/* Tickers covered, up front */}
         <div className="mt-6">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -202,8 +219,8 @@ export default async function BlogPostPage({ params }: Props) {
             }
           >
             <CavemanContent
-              body={post.body}
-              cavemanBody={post.cavemanBody}
+              body={prepareBody(post.body)}
+              cavemanBody={post.cavemanBody ? prepareBody(post.cavemanBody) : post.cavemanBody}
               emptyFallback="Post content is not available yet."
             />
           </Suspense>
