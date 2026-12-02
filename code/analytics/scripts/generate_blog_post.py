@@ -436,6 +436,79 @@ def _link_paren_tickers(blocks: list[dict], valid: set[str]) -> list[dict]:
     return out
 
 
+def _ceo_index() -> list[dict]:
+    """All directory CEOs: slug, symbols and a first-last matcher that ignores middle names."""
+    try:
+        rows = (get_supabase_client().schema("swingtrader").table("ceo_directory_v")
+                .select("ceo_slug,ceo_name,symbols").limit(1000).execute().data or [])
+    except Exception as exc:
+        log.warning("CEO directory lookup failed: %s", exc)
+        return []
+    out = []
+    for r in rows:
+        parts = re.sub(r"\b(Mr|Ms|Dr|Mrs)\.?\s+", "", r["ceo_name"] or "").split()
+        if len(parts) < 2:
+            continue
+        first, last = parts[0], parts[-1]
+        if len(first) < 3 or len(last) < 3:
+            continue
+        out.append({
+            "slug": r["ceo_slug"], "symbols": set(r.get("symbols") or []),
+            "key": (first.lower(), last.lower()),
+            "rx": re.compile(rf"(?<![A-Za-z]){re.escape(first)}(?:\s+[A-Z][A-Za-z]*\.?)?\s+{re.escape(last)}(?![A-Za-z])"),
+        })
+    return out
+
+
+def _link_ceos(blocks: list[dict], ceos: list[dict], tickers: list[str]) -> list[dict]:
+    """Link the first mention of each CEO name to /ceos/<slug>. Ambiguous names resolve by
+    the post's tickers; if still ambiguous they are left alone."""
+    by_key: dict[tuple, list[dict]] = {}
+    for c in ceos:
+        by_key.setdefault(c["key"], []).append(c)
+    tset = {_norm_symbol(t) for t in tickers}
+    chosen = []
+    for group in by_key.values():
+        if len(group) == 1:
+            chosen.append(group[0])
+        else:
+            hit = [c for c in group if c["symbols"] & tset]
+            if len(hit) == 1:
+                chosen.append(hit[0])
+    done: set[str] = set()
+    out = []
+    for b in blocks or []:
+        if b.get("_type") != "block":
+            out.append(b); continue
+        kids, defs = [], list(b.get("markDefs", []))
+        for ch in b.get("children", []):
+            text, marks = ch.get("text", ""), ch.get("marks", [])
+            if not text or not set(marks) <= {"strong", "em"}:
+                kids.append(ch); continue
+            while True:
+                found = None
+                for c in chosen:
+                    if c["slug"] in done:
+                        continue
+                    m = c["rx"].search(text)
+                    if m and (found is None or m.start() < found[1].start()):
+                        found = (c, m)
+                if not found:
+                    break
+                c, m = found
+                k = _key()
+                defs.append({"_key": k, "_type": "link", "href": f"/ceos/{c['slug']}"})
+                if m.start():
+                    kids.append({**ch, "_key": _key(), "text": text[:m.start()]})
+                kids.append({**ch, "_key": _key(), "text": text[m.start():m.end()], "marks": [*marks, k]})
+                text = text[m.end():]
+                done.add(c["slug"])
+            if text:
+                kids.append({**ch, "_key": _key(), "text": text})
+        out.append({**b, "children": kids, "markDefs": defs})
+    return out
+
+
 def _excerpt_from(md: str, limit: int = 158) -> str:
     """First sentence(s) of the opening paragraph, plain text, <= limit chars."""
     for para in re.split(r"\n{2,}", md.strip()):
@@ -871,6 +944,9 @@ def _publish_to_sanity(
     paren_valid = _valid_symbols(_paren_candidates(body_blocks) + _paren_candidates(caveman_blocks))
     body_blocks = _link_paren_tickers(body_blocks, paren_valid)
     caveman_blocks = _link_paren_tickers(caveman_blocks, paren_valid)
+    ceos = _ceo_index()
+    body_blocks = _link_ceos(body_blocks, ceos, related)
+    caveman_blocks = _link_ceos(caveman_blocks, ceos, related)
 
     document = {
         "_id": doc_id,

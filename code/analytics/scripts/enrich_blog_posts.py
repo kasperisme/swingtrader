@@ -56,6 +56,8 @@ def lead(blocks):
 
 
 def main(a):
+    global CEOS
+    CEOS = g._ceo_index()
     q = '*[_type=="post" && _id match "blog-auto-*" && !(_id in path("drafts.**"))] | order(publishedAt desc){_id,body,cavemanBody,excerpt,relatedTickers}'
     docs = httpx.get(f"{API}/query/{g.SANITY_DATASET}", params={"query": q}, headers=H, timeout=60).json()["result"]
     if a.limit: docs = docs[: a.limit]
@@ -73,6 +75,8 @@ def main(a):
         sets["cavemanBody"] = g._link_paren_tickers(sets["cavemanBody"], pv)
         related = list(dict.fromkeys(related + [t for t in g._paren_candidates(d.get("body")) if t in pv]))[:8]
         sets["relatedTickers"] = related
+        sets["body"] = g._link_ceos(sets["body"], CEOS, related)
+        sets["cavemanBody"] = g._link_ceos(sets["cavemanBody"], CEOS, related)
         print(d["_id"], related, "|", sets["excerpt"][:70])
         if a.apply:
             httpx.post(f"{API}/mutate/{g.SANITY_DATASET}", headers=H, timeout=60,
