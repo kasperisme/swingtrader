@@ -13,12 +13,16 @@ export function TickerChips({
 }) {
   if (!tickers?.length) return null;
   return (
-    <ul className={`flex flex-wrap gap-2 ${className}`} aria-label="Tickers mentioned">
+    <ul
+      data-no-swipe
+      className={`-mx-4 flex snap-x snap-proximity gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 ${className}`}
+      aria-label="Tickers mentioned"
+    >
       {tickers.map((t) => (
-        <li key={t}>
+        <li key={t} className="shrink-0 snap-start">
           <Link
             href={`/quote/${t}`}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border py-1 pl-1.5 pr-3 text-sm font-medium hover:bg-muted transition-colors"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-border py-1 pl-1.5 pr-3 sm:min-h-0 text-sm font-medium hover:bg-muted transition-colors"
           >
             <TickerLogo symbol={t} size={size} className="rounded-full" />
             {t}

@@ -129,8 +129,8 @@ export const blogPostBySlugQuery = `
     body,
     cavemanBody,
     "readingTimeMinutes": round(length(pt::text(body)) / 5 / 200),
-    "prev": *[_type == "post" && defined(slug.current) && publishedAt < ^.publishedAt] | order(publishedAt desc)[0]{title, "slug": slug.current},
-    "next": *[_type == "post" && defined(slug.current) && publishedAt > ^.publishedAt] | order(publishedAt asc)[0]{title, "slug": slug.current}
+    "prev": *[_type == "post" && defined(slug.current) && publishedAt < ^.publishedAt] | order(publishedAt desc)[0]{title, "slug": slug.current, publishedAt},
+    "next": *[_type == "post" && defined(slug.current) && publishedAt > ^.publishedAt] | order(publishedAt asc)[0]{title, "slug": slug.current, publishedAt}
   }
 `;
 

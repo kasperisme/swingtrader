@@ -21,6 +21,12 @@ function leadFromBody(body: BlogPost["body"] | undefined): string {
   return "";
 }
 
+function shortDate(date: string): string {
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(d);
+}
+
 function formatDate(date: string): string {
   const parsed = new Date(date);
   if (Number.isNaN(parsed.getTime())) return "Unscheduled";
@@ -127,7 +133,7 @@ export default async function BlogPostPage({ params }: Props) {
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 md:py-20">
+    <div className="mx-auto max-w-3xl px-4 py-12 pb-36 sm:px-6 md:py-20 lg:pb-20">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
@@ -212,7 +218,32 @@ export default async function BlogPostPage({ params }: Props) {
         <Link className="underline underline-offset-4" href="/marketscreenings">market screener</Link>
       </p>
 
-      <PostPager prev={post.prev} next={post.next} />
+      <PostPager prev={post.prev} next={post.next} current={shortDate(post.publishedAt)} />
+
+      {(post.prev || post.next) && (
+        <nav aria-label="More briefs" className="mt-12 grid gap-3 sm:grid-cols-2">
+          {post.prev ? (
+            <Link
+              href={`/blog/${post.prev.slug}`}
+              rel="prev"
+              className="flex min-h-[88px] flex-col justify-center gap-1 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted active:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">← Earlier</span>
+              <span className="line-clamp-2 text-base font-semibold leading-snug">{post.prev.title}</span>
+            </Link>
+          ) : <span />}
+          {post.next ? (
+            <Link
+              href={`/blog/${post.next.slug}`}
+              rel="next"
+              className="flex min-h-[88px] flex-col justify-center gap-1 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted active:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:text-right"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Later →</span>
+              <span className="line-clamp-2 text-base font-semibold leading-snug">{post.next.title}</span>
+            </Link>
+          ) : <span />}
+        </nav>
+      )}
 
       {/* Footer nav */}
       <div className="mt-16 pt-8 border-t border-border flex items-center justify-between gap-4 flex-wrap">
