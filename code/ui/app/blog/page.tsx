@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { isSanityConfigured, sanityFetch } from "@/lib/sanity/client";
 import { blogPostPreviewsQuery } from "@/lib/sanity/queries";
+import { TickerChips } from "./ticker-chips";
 import type { BlogPostPreview } from "@/lib/sanity/types";
 
 function formatDate(date: string): string {
@@ -80,6 +81,8 @@ export default async function BlogPage() {
                   {post.excerpt}
                 </p>
               )}
+
+              <TickerChips tickers={post.relatedTickers} size={18} className="mt-4" />
 
               {/* Footer row */}
               <div className="mt-5 flex items-center justify-between">

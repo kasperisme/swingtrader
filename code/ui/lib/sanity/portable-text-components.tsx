@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TickerLogo } from "@/components/ticker-logo";
 import type { PortableTextComponents } from "@portabletext/react";
 
 /**
@@ -53,11 +54,15 @@ export const portableTextComponents: PortableTextComponents = {
       const href = value?.href ?? "#";
       const isExternal = href.startsWith("http");
       if (href.startsWith("/")) {
+        const quote = /^\/quote\/([A-Z0-9.-]+)$/.exec(href);
         return (
           <Link
             href={href}
             className="text-primary underline underline-offset-4 hover:text-primary/80 transition-colors"
           >
+            {quote && (
+              <TickerLogo symbol={quote[1]} size={16} className="mr-1 inline-grid align-[-3px] rounded-[4px] no-underline" />
+            )}
             {children}
           </Link>
         );

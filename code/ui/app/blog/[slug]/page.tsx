@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PostPager } from "./post-pager";
+import { TickerChips } from "../ticker-chips";
 import { ShareButtons } from "./share-buttons";
 import { CavemanContent } from "@/components/caveman-content";
 import { isSanityConfigured, sanityFetch } from "@/lib/sanity/client";
@@ -169,6 +170,14 @@ export default async function BlogPostPage({ params }: Props) {
           </p>
         )}
 
+        {/* Tickers covered, up front */}
+        <div className="mt-6">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Tickers in this post
+          </p>
+          <TickerChips tickers={post.relatedTickers} />
+        </div>
+
         {/* Divider + share */}
         <div className="my-8 flex items-center gap-4">
           <hr className="flex-1 border-border" />
@@ -194,25 +203,6 @@ export default async function BlogPostPage({ params }: Props) {
           </Suspense>
         </div>
       </article>
-
-      {(post.relatedTickers?.length ?? 0) > 0 && (
-        <section className="mt-12" aria-label="Tickers in this post">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Tickers in this post
-          </h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {post.relatedTickers!.map((t) => (
-              <Link
-                key={t}
-                href={`/quote/${t}`}
-                className="rounded-full border border-border px-3 py-1 text-sm hover:bg-muted transition-colors"
-              >
-                {t}
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
 
       <p className="mt-10 text-sm text-muted-foreground">
         Explore more: <Link className="underline underline-offset-4" href="/research">priced-in research</Link>

@@ -21,16 +21,20 @@ const FMP_LOGO_BASE = "https://financialmodelingprep.com/image-stock";
 export function TickerLogo({
   symbol,
   className = "",
+  size,
 }: {
   symbol: string;
   className?: string;
+  /** Pixel size; omit for the default 36px directory-row mark. */
+  size?: number;
 }) {
   return (
     <span
       aria-hidden
-      className={`relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-md border border-border/70 bg-muted/60 ${className}`}
+      style={size ? { width: size, height: size } : undefined}
+      className={`relative grid ${size ? "" : "h-9 w-9"} shrink-0 place-items-center overflow-hidden rounded-md border border-border/70 bg-muted/60 ${className}`}
     >
-      <span className="font-mono text-[11px] font-semibold tracking-tight text-muted-foreground">
+      <span className={`font-mono font-semibold ${size && size < 24 ? "text-[7px]" : "text-[11px]"} tracking-tight text-muted-foreground`}>
         {symbol.slice(0, 2)}
       </span>
       {/* eslint-disable-next-line @next/next/no-img-element */}

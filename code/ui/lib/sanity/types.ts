@@ -37,6 +37,7 @@ export type BlogPostPreview = {
   title: string;
   slug: string;
   excerpt: string;
+  relatedTickers?: string[];
   publishedAt: string;
   authorName: string | null;
   readingTimeMinutes: number | null;

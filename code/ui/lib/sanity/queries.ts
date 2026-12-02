@@ -42,6 +42,7 @@ export const blogPostPreviewsQuery = `
     title,
     "slug": slug.current,
     "excerpt": coalesce(excerpt, ""),
+    "relatedTickers": coalesce(relatedTickers, [])[0...8],
     publishedAt,
     "authorName": author->name,
     "readingTimeMinutes": round(length(pt::text(body)) / 5 / 200)
