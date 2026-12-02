@@ -310,6 +310,27 @@ def _valid_symbols(candidates: list[str]) -> set[str]:
         return set()
 
 
+_TK = r"[A-Z]{1,5}(?:[.\-][A-Z])?"
+_NOT_TICKER_LABELS = {"AI", "CEO", "CFO", "EPS", "IT", "ON", "ALL", "US", "FED", "GDP", "IPO", "ETF", "SEC", "FDA", "A", "I"}
+TICKER_LABEL = re.compile(rf"^({_TK})((?:\s*(?:&|,|and)\s*{_TK})*)(:?)$")
+
+
+def _norm_symbol(t: str) -> str:
+    """Posts write BRK.B; the tickers table and /quote use BRK-B."""
+    return t.replace(".", "-")
+
+
+def _label_tickers(text: str) -> Optional[tuple[list[str], str]]:
+    """'MRVL & LITE:' -> (['MRVL','LITE'], ':'); None if the text is not a pure ticker label."""
+    m = TICKER_LABEL.match(text.strip())
+    if not m:
+        return None
+    syms = re.findall(_TK, m.group(1) + m.group(2))
+    if any(x in _NOT_TICKER_LABELS for x in syms):
+        return None  # ordinary words/acronyms that happen to be symbols
+    return syms, m.group(3)
+
+
 def _excerpt_from(md: str, limit: int = 158) -> str:
     """First sentence(s) of the opening paragraph, plain text, <= limit chars."""
     for para in re.split(r"\n{2,}", md.strip()):
@@ -680,10 +701,14 @@ def _parse_inline(text: str, link_symbols: Optional[set] = None) -> tuple[list[d
         if not part:
             continue
         marks = ["strong"] if i % 2 == 1 else []
-        tm = re.fullmatch(r"([A-Z]{1,5}(?:\.[A-Z])?)(:?)", part)
-        if marks and tm and link_symbols and tm.group(1) in link_symbols:
-            add(tm.group(1), marks, f"/quote/{tm.group(1)}")
-            add(tm.group(2), marks)
+        lt = _label_tickers(part) if marks else None
+        if lt and link_symbols and all(_norm_symbol(x) in link_symbols for x in lt[0]):
+            syms, colon = lt
+            for j, sym in enumerate(syms):
+                if j:
+                    add(" & " if j == len(syms) - 1 and len(syms) == 2 else ", ", marks)
+                add(sym, marks, f"/quote/{_norm_symbol(sym)}")
+            add(colon, marks)
             continue
         pos = 0
         for lm in _LINK.finditer(part):
@@ -728,12 +753,13 @@ def _publish_to_sanity(
     ]
 
     link_symbols = _valid_symbols(
-        list(related_tickers or []) + re.findall(r"\*\*([A-Z]{1,5}(?:\.[A-Z])?):?\*\*", body_markdown)
+        [_norm_symbol(t) for t in (related_tickers or [])]
+        + [_norm_symbol(t) for lab in re.findall(r"\*\*([^*]+?)\*\*", body_markdown) if (lt := _label_tickers(lab)) for t in lt[0]]
     )
     footer = f"\n\n{CTA}\n\n_{DISCLAIMER}_"
     body_blocks = _markdown_to_portable_text(body_markdown + footer.replace("_", ""), link_symbols)
     caveman_blocks = _markdown_to_portable_text(caveman_markdown, link_symbols)
-    related = [t for t in (related_tickers or []) if t in link_symbols][:6]
+    related = [_norm_symbol(t) for t in (related_tickers or []) if _norm_symbol(t) in link_symbols][:6]
 
     document = {
         "_id": doc_id,

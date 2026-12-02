@@ -17,9 +17,10 @@ def candidates(blocks):
     out = []
     for b in blocks or []:
         for c in b.get("children", []):
-            m = TK.match(c.get("text", ""))
-            if m and "strong" in c.get("marks", []):
-                out.append(m.group(1))
+            if "strong" in c.get("marks", []):
+                lt = g._label_tickers(c.get("text", ""))
+                if lt:
+                    out += [g._norm_symbol(x) for x in lt[0]]
     return out
 
 
@@ -28,13 +29,17 @@ def link_blocks(blocks, valid):
     for b in blocks or []:
         kids, defs = [], list(b.get("markDefs", []))
         for c in b.get("children", []):
-            m = TK.match(c.get("text", ""))
-            if m and "strong" in c.get("marks", []) and m.group(1) in valid and len(c["marks"]) == 1:
-                k = g._key()
-                defs.append({"_key": k, "_type": "link", "href": f"/quote/{m.group(1)}"})
-                kids.append({**c, "text": m.group(1), "marks": ["strong", k]})
-                if m.group(2):
-                    kids.append({**c, "_key": g._key(), "text": m.group(2)})
+            lt = g._label_tickers(c.get("text", "")) if c.get("marks") == ["strong"] else None
+            if lt and all(g._norm_symbol(x) in valid for x in lt[0]):
+                syms, colon = lt
+                for j, sym in enumerate(syms):
+                    if j:
+                        kids.append({**c, "_key": g._key(), "text": " & " if len(syms) == 2 else ", "})
+                    k = g._key()
+                    defs.append({"_key": k, "_type": "link", "href": f"/quote/{g._norm_symbol(sym)}"})
+                    kids.append({**c, "_key": g._key(), "text": sym, "marks": ["strong", k]})
+                if colon:
+                    kids.append({**c, "_key": g._key(), "text": colon})
             else:
                 kids.append(c)
         new.append({**b, "children": kids, "markDefs": defs} if b.get("_type") == "block" else b)
@@ -56,8 +61,6 @@ def main(a):
     if a.limit: docs = docs[: a.limit]
     n = 0
     for d in docs:
-        if d.get("excerpt") and d.get("relatedTickers"):
-            continue
         cands = list(dict.fromkeys(candidates(d.get("body"))))
         valid = g._valid_symbols(cands)
         related = [t for t in cands if t in valid][:6]
