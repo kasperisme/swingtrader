@@ -19,17 +19,13 @@ function shortLabel(s: NonNullable<Side>): string {
   return "";
 }
 
-const iconBtn =
-  "grid h-12 w-12 place-items-center rounded-full text-2xl leading-none text-foreground " +
-  "active:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary";
-
 // Persistent previous/next, two layouts:
 //  - <lg: a floating pill above the iOS Safari toolbar. It hides on scroll-down and
 //    returns on scroll-up, near the top/bottom and on focus. 48px targets.
 //  - >=lg: tall arrows parked in the free margin OUTSIDE the 3xl column, so they never
 //    cover text. Left = older post, right = newer. Arrow keys work everywhere.
 // All are real <a rel=prev|next> links, so crawlers and no-JS visitors keep them.
-export function PostPager({ prev, next, current }: { prev: Side; next: Side; current: string }) {
+export function PostPager({ prev, next }: { prev: Side; next: Side }) {
   const router = useRouter();
   const pill = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(false);
@@ -111,27 +107,32 @@ export function PostPager({ prev, next, current }: { prev: Side; next: Side; cur
         data-hidden={hidden}
         className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center pb-[calc(env(safe-area-inset-bottom)+4.5rem)] transition-transform duration-300 data-[hidden=true]:translate-y-[calc(100%+5rem)] motion-reduce:transition-none lg:hidden"
       >
-        <div className="pointer-events-auto flex h-14 items-center rounded-full border border-border bg-background/85 px-1 shadow-lg shadow-black/10 ring-1 ring-transparent backdrop-blur-xl supports-[not(backdrop-filter)]:bg-background dark:bg-card/80 dark:shadow-black/40 dark:ring-white/5">
+        <div className="pointer-events-auto flex h-12 items-center rounded-full border border-border bg-background/85 text-sm shadow-lg shadow-black/10 ring-1 ring-transparent backdrop-blur-xl supports-[not(backdrop-filter)]:bg-background dark:bg-card/80 dark:shadow-black/40 dark:ring-white/5">
           {prev ? (
-            <Link href={`/blog/${prev.slug}`} rel="prev" aria-label={`Older brief: ${prev.title}`} title={prev.title} className={iconBtn}>
-              <span aria-hidden>‹</span>
+            <Link
+              href={`/blog/${prev.slug}`}
+              rel="prev"
+              aria-label={`Older brief: ${prev.title}`}
+              title={prev.title}
+              className="flex h-12 items-center gap-1.5 rounded-l-full pl-4 pr-4 only:rounded-full font-medium text-foreground active:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <span aria-hidden className="text-lg leading-none">‹</span>
+              {shortLabel(prev)}
             </Link>
-          ) : (
-            <span aria-disabled="true" className={`${iconBtn} opacity-30`}><span aria-hidden>‹</span></span>
-          )}
-          <div className="flex min-w-[9.5rem] flex-col items-center px-1 text-center font-mono tabular-nums leading-tight">
-            <span className="text-xs text-foreground">{current}</span>
-            <span className="text-[10px] text-muted-foreground">
-              {prev ? shortLabel(prev) : "—"} ‹ › {next ? shortLabel(next) : "—"}
-            </span>
-          </div>
+          ) : null}
+          {prev && next ? <span aria-hidden className="h-5 w-px bg-border" /> : null}
           {next ? (
-            <Link href={`/blog/${next.slug}`} rel="next" aria-label={`Newer brief: ${next.title}`} title={next.title} className={iconBtn}>
-              <span aria-hidden>›</span>
+            <Link
+              href={`/blog/${next.slug}`}
+              rel="next"
+              aria-label={`Newer brief: ${next.title}`}
+              title={next.title}
+              className="flex h-12 items-center gap-1.5 rounded-r-full pl-4 pr-4 only:rounded-full font-medium text-foreground active:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              {shortLabel(next)}
+              <span aria-hidden className="text-lg leading-none">›</span>
             </Link>
-          ) : (
-            <span aria-disabled="true" className={`${iconBtn} opacity-30`}><span aria-hidden>›</span></span>
-          )}
+          ) : null}
         </div>
       </div>
     </nav>

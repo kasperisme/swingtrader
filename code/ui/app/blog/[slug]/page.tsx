@@ -21,12 +21,6 @@ function leadFromBody(body: BlogPost["body"] | undefined): string {
   return "";
 }
 
-function shortDate(date: string): string {
-  const d = new Date(date);
-  if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(d);
-}
-
 // Auto-generated posts open with an "…Edition — <date>" heading that repeats the page
 // title, then a summary paragraph that repeats the lede. Drop the heading and promote
 // that first paragraph to a highlighted TL;DR (style "tldr"). Render-time only: the
@@ -235,7 +229,7 @@ export default async function BlogPostPage({ params }: Props) {
         <Link className="underline underline-offset-4" href="/marketscreenings">market screener</Link>
       </p>
 
-      <PostPager prev={post.prev} next={post.next} current={shortDate(post.publishedAt)} />
+      <PostPager prev={post.prev} next={post.next} />
 
       {(post.prev || post.next) && (
         <nav aria-label="More briefs" className="mt-12 grid gap-3 sm:grid-cols-2">
